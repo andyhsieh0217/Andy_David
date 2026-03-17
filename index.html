@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>即時圖表</title>
+
+<style>
+
+html,body{
+margin:0;
+padding:0;
+width:100%;
+height:100%;
+overflow:hidden;
+font-family:Arial;
+background:black;
+}
+
+.topbar{
+position:absolute;
+top:0;
+width:100%;
+height:40px;
+line-height:40px;
+text-align:center;
+font-size:22px;
+background:rgba(255,255,255,0.85);
+z-index:10;
+}
+
+.switchBtn{
+margin-left:10px;
+padding:5px 10px;
+font-size:14px;
+cursor:pointer;
+}
+
+.chartArea{
+position:absolute;
+top:40px;
+left:0;
+width:100%;
+height:calc(100% - 40px);
+display:flex;
+overflow:hidden;
+}
+
+.chartBox{
+position:relative;
+width:50%;
+height:100%;
+overflow:hidden;
+background:black;
+}
+
+.chartImg{
+position:absolute;
+width:100%;
+height:100%;
+object-fit:contain;
+opacity:1;
+transition:opacity 0.35s ease;
+}
+
+.divider{
+width:2px;
+background:#999;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="topbar">
+<span id="clock"></span>
+<button class="switchBtn" onclick="switchMode()">切換 1K / 3K</button>
+</div>
+
+<div class="chartArea">
+
+<div class="chartBox">
+<img id="chart1" class="chartImg">
+</div>
+
+<div class="divider"></div>
+
+<div class="chartBox">
+<img id="chart2" class="chartImg">
+</div>
+
+</div>
+
+<script>
+
+/* ===== 時鐘 ===== */
+
+function updateClock(){
+const now=new Date()
+let h=String(now.getHours()).padStart(2,'0')
+let m=String(now.getMinutes()).padStart(2,'0')
+let s=String(now.getSeconds()).padStart(2,'0')
+document.getElementById("clock").innerHTML=`${h}:${m}:${s}`
+}
+
+setInterval(updateClock,1000)
+
+
+
+/* ===== 模式 ===== */
+
+let mode="1K"
+let lastTimeA=0
+let lastTimeB=0
+let updatePending=false
+
+
+
+function switchMode(){
+
+mode = mode==="1K" ? "3K":"1K"
+
+lastTimeA=0
+lastTimeB=0
+
+checkUpdate()
+
+}
+
+
+
+/* ===== 檢查更新 ===== */
+
+function checkUpdate(){
+
+let files = mode==="1K"
+? ["test.png","test1.png"]
+: ["test2.png","test3.png"]
+
+Promise.all(
+
+files.map(f =>
+fetch(f,{method:"HEAD",cache:"no-store"})
+.then(r=>r.headers.get("last-modified"))
+)
+
+).then(times=>{
+
+let t1=new Date(times[0]).getTime()
+let t2=new Date(times[1]).getTime()
+
+if(t1>lastTimeA && t2>lastTimeB && !updatePending){
+
+lastTimeA=t1
+lastTimeB=t2
+
+updatePending=true
+
+setTimeout(refreshImages,2000)
+
+}
+
+})
+
+}
+
+
+
+/* ===== 圖片下載 ===== */
+
+function loadImage(src){
+
+return new Promise((resolve,reject)=>{
+
+const img=new Image()
+
+img.onload=()=>resolve(img)
+img.onerror=()=>reject()
+
+img.src=src
+
+})
+
+}
+
+
+
+/* ===== 淡入更新 ===== */
+
+function fadeUpdate(id,newImg){
+
+const oldImg=document.getElementById(id)
+
+newImg.className="chartImg"
+newImg.style.opacity=0
+
+oldImg.parentElement.appendChild(newImg)
+
+requestAnimationFrame(()=>{
+
+newImg.style.opacity=1
+oldImg.style.opacity=0
+
+})
+
+setTimeout(()=>{
+
+oldImg.remove()
+newImg.id=id
+
+},350)
+
+}
+
+
+
+/* ===== 更新圖片 ===== */
+
+function refreshImages(){
+
+const ts=Date.now()
+
+let fileA,fileB
+
+if(mode==="1K"){
+fileA="test.png?"+ts
+fileB="test1.png?"+ts
+}else{
+fileA="test2.png?"+ts
+fileB="test3.png?"+ts
+}
+
+Promise.all([
+loadImage(fileA),
+loadImage(fileB)
+]).then(([imgA,imgB])=>{
+
+fadeUpdate("chart1",imgA)
+fadeUpdate("chart2",imgB)
+
+updatePending=false
+
+}).catch(()=>{
+
+setTimeout(refreshImages,1000)
+
+})
+
+}
+
+
+
+/* ===== 每秒監控 ===== */
+
+function startMonitor(){
+setInterval(checkUpdate,1000)
+}
+
+
+
+/* ===== 視窗回來 ===== */
+
+document.addEventListener("visibilitychange",()=>{
+if(!document.hidden) checkUpdate()
+})
+
+window.addEventListener("focus",checkUpdate)
+
+
+
+/* ===== 初始化 ===== */
+
+function init(){
+
+updateClock()
+
+refreshImages()
+
+startMonitor()
+
+}
+
+window.onload=init
+
+</script>
+
+</body>
+</html>
